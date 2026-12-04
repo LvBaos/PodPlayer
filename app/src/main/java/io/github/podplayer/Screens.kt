@@ -2,8 +2,21 @@ package io.github.podplayer
 
 import android.content.Context
 import android.os.BatteryManager
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,9 +63,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Cover Flow tilt direction. If covers fan the wrong way on your device, flip the sign. */
 private const val CF_TILT_SIGN = -1f
@@ -66,7 +82,11 @@ private val DARK_UI = ScreenStyle(
     color = true,
 )
 
-/** The LCD inside the iPod: header bar + menu / Cover Flow / Now Playing. */
+private fun styleFor(p: Page, base: ScreenStyle): ScreenStyle = if (p.kind == Kind.COVER) DARK_UI else base
+
+private fun fontFor(st: ScreenStyle): FontFamily = if (st.color) FontFamily.SansSerif else FontFamily.Monospace
+
+/** The LCD inside the iPod: header bar + animated page body (menu / Cover Flow / Now Playing / About / Breakout). */
 @Composable
 fun LcdScreen(vm: PodViewModel, st0: ScreenStyle, modifier: Modifier = Modifier) {
     if (vm.scanning) {
@@ -74,31 +94,52 @@ fun LcdScreen(vm: PodViewModel, st0: ScreenStyle, modifier: Modifier = Modifier)
         return
     }
     val page = vm.stack.last()
-    val st = if (page.kind == Kind.COVER) DARK_UI else st0
-    val font = if (st.color) FontFamily.SansSerif else FontFamily.Monospace
-    val title = when {
-        page.kind == Kind.NOW -> "Now Playing"
-        else -> page.title
-    }
-    BoxWithConstraints(modifier.background(st.bg)) {
+    val stTop = styleFor(page, st0)
+    BoxWithConstraints(modifier.background(stTop.bg)) {
         val rowH = maxHeight / 8.2f
         val fs = with(LocalDensity.current) { (rowH * 0.5f).toSp() }
         val rows = ((maxHeight - rowH) / rowH).toInt().coerceAtLeast(1)
         LaunchedEffect(rows) { vm.visibleRows = rows }
         Column(Modifier.fillMaxSize()) {
-            Header(vm, st, title, rowH, fs, font)
-            when (page.kind) {
-                Kind.NOW -> NowPlayingView(vm, st, rowH, fs, font)
-                Kind.COVER -> CoverFlowView(vm, page, st, rowH, fs)
-                Kind.MENU -> {
-                    val pane = st.color && page === vm.stack.first()
-                    Row(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(if (pane) 0.56f else 1f).fillMaxHeight()) {
-                            MenuView(page, st, rows, rowH, fs, font)
-                        }
-                        if (pane) ArtPane(vm, Modifier.weight(0.44f).fillMaxHeight())
+            Header(vm, stTop, page.title, rowH, fs, fontFor(stTop))
+            AnimatedContent(
+                targetState = page,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val ms = vm.animMs(260)
+                    val d = vm.navDir
+                    if (ms == 0) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (slideInHorizontally(tween(ms)) { w -> d * w / 4 } + fadeIn(tween(ms))) togetherWith
+                            (slideOutHorizontally(tween(ms)) { w -> -d * w / 4 } + fadeOut(tween(ms)))
                     }
+                },
+                label = "page",
+            ) { p ->
+                val sp = styleFor(p, st0)
+                Box(Modifier.fillMaxSize().background(sp.bg)) {
+                    PageBody(vm, p, sp, rows, rowH, fs, fontFor(sp))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageBody(vm: PodViewModel, p: Page, st: ScreenStyle, rows: Int, rowH: Dp, fs: TextUnit, font: FontFamily) {
+    when (p.kind) {
+        Kind.NOW -> NowPlayingView(vm, st, rowH, fs, font)
+        Kind.COVER -> CoverFlowView(vm, p, st, rowH, fs)
+        Kind.ABOUT -> AboutView(vm, st, rowH, fs, font)
+        Kind.GAME -> BreakoutView(vm, st, rowH, fs, font)
+        Kind.MENU -> {
+            val pane = st.color && p === vm.stack.first()
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(if (pane) 0.56f else 1f).fillMaxHeight()) {
+                    MenuView(vm, p, st, rows, rowH, fs, font)
+                }
+                if (pane) ArtPane(vm, Modifier.weight(0.44f).fillMaxHeight())
             }
         }
     }
@@ -120,16 +161,22 @@ private fun Header(vm: PodViewModel, st: ScreenStyle, title: String, rowH: Dp, f
     val batt = if (st.color) Color(0xFF3DDC57) else st.fg
     Box(Modifier.fillMaxWidth().height(rowH).background(headerBg).padding(horizontal = rowH * 0.35f)) {
         if (vm.now != null) PlayState(vm.isPlaying, accent, rowH, Modifier.align(Alignment.CenterEnd).padding(end = rowH * 1.1f))
-        Text(
-            title,
-            color = st.fg,
-            fontSize = fs,
-            fontFamily = font,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Crossfade(
+            targetState = title,
             modifier = Modifier.align(Alignment.CenterStart).padding(end = rowH * 2.2f),
-        )
+            animationSpec = tween(vm.animMs(180)),
+            label = "title",
+        ) { t ->
+            Text(
+                t,
+                color = st.fg,
+                fontSize = fs,
+                fontFamily = font,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Battery(battery, batt, rowH, Modifier.align(Alignment.CenterEnd))
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(st.fg.copy(alpha = if (st.color) 0.25f else 1f)))
@@ -167,11 +214,22 @@ private fun Battery(level: Float, color: Color, rowH: Dp, modifier: Modifier) {
 // ---------------------------------------------------------------- menu
 
 @Composable
-private fun MenuView(page: Page, st: ScreenStyle, rows: Int, rowH: Dp, fs: TextUnit, font: FontFamily) {
+private fun MenuView(vm: PodViewModel, page: Page, st: ScreenStyle, rows: Int, rowH: Dp, fs: TextUnit, font: FontFamily) {
     val items = page.items
     val top = page.top
     val selBrush = if (st.color) Brush.verticalGradient(listOf(st.selBg, st.selBg2)) else SolidColor(st.selBg)
+    // the highlight bar glides between rows
+    val hl by animateFloatAsState((page.selected - top).toFloat(), tween(vm.animMs(110)), label = "highlight")
     Box(Modifier.fillMaxSize()) {
+        if (items.isNotEmpty()) {
+            Box(
+                Modifier
+                    .offset { IntOffset(0, (hl * rowH.toPx()).roundToInt()) }
+                    .fillMaxWidth()
+                    .height(rowH)
+                    .background(selBrush),
+            )
+        }
         Column(Modifier.fillMaxWidth()) {
             for (i in top until minOf(items.size, top + rows)) {
                 val item = items[i]
@@ -181,7 +239,6 @@ private fun MenuView(page: Page, st: ScreenStyle, rows: Int, rowH: Dp, fs: TextU
                     Modifier
                         .fillMaxWidth()
                         .height(rowH)
-                        .background(if (sel) selBrush else SolidColor(Color.Transparent))
                         .padding(start = rowH * 0.35f, end = rowH * 0.5f),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -245,6 +302,50 @@ private fun ArtPane(vm: PodViewModel, modifier: Modifier) {
     }
 }
 
+// ---------------------------------------------------------------- about (+ storage)
+
+private fun storage(): Pair<Long, Long> = try {
+    val s = StatFs(Environment.getExternalStorageDirectory().path)
+    Pair(s.totalBytes, s.availableBytes)
+} catch (e: Exception) {
+    Pair(0L, 0L)
+}
+
+private fun gb(bytes: Long): String = if (bytes <= 0L) "--" else "%.1f GB".format(bytes / 1_000_000_000.0)
+
+@Composable
+private fun AboutView(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit, font: FontFamily) {
+    val info = remember { storage() }
+    val total = info.first
+    val free = info.second
+    val used = if (total > 0L) ((total - free).toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+    val fill = if (st.color) st.selBg2 else st.fg
+    val lines = listOf(
+        "Songs" to vm.tracks.size.toString(),
+        "Capacity" to gb(total),
+        "Available" to gb(free),
+        "Version" to APP_VERSION,
+        "Model" to vm.model.name,
+        "Device" to Build.MODEL,
+    )
+    Column(Modifier.fillMaxSize().padding(horizontal = rowH * 0.35f, vertical = rowH * 0.1f)) {
+        for ((k, v) in lines) {
+            Row(Modifier.fillMaxWidth().height(rowH * 0.9f), verticalAlignment = Alignment.CenterVertically) {
+                Text(k, color = st.fg.copy(alpha = 0.65f), fontSize = fs * 0.9f, fontFamily = font)
+                Spacer(Modifier.weight(1f))
+                Text(v, color = st.fg, fontSize = fs * 0.9f, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (k == "Available") {
+                Canvas(Modifier.fillMaxWidth().height(rowH * 0.28f)) {
+                    drawRect(st.fg.copy(alpha = 0.22f), Offset.Zero, size)
+                    drawRect(fill, Offset.Zero, Size(size.width * used, size.height))
+                }
+                Spacer(Modifier.height(rowH * 0.12f))
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- scanning
 
 @Composable
@@ -283,7 +384,7 @@ private fun CoverFlowView(vm: PodViewModel, page: Page, st: ScreenStyle, rowH: D
         }
         return
     }
-    val sel by animateFloatAsState(page.selected.toFloat(), tween(200), label = "coverflow")
+    val sel by animateFloatAsState(page.selected.toFloat(), tween(vm.animMs(220)), label = "coverflow")
     val center = page.selected.coerceIn(0, albums.lastIndex)
     val current = albums[center]
     Column(Modifier.fillMaxSize()) {
@@ -296,7 +397,7 @@ private fun CoverFlowView(vm: PodViewModel, page: Page, st: ScreenStyle, rowH: D
                 val off = i - sel
                 val a = abs(off)
                 val dir = if (off < 0f) -1f else 1f
-                val shift = dir * (minOf(a, 1f) * s * 0.72f + maxOf(a - 1f, 0f) * s * 0.2f)
+                val shift = s * (dir * (minOf(a, 1f) * 0.72f + maxOf(a - 1f, 0f) * 0.2f))
                 val tilt = CF_TILT_SIGN * dir * minOf(a, 1f) * 62f
                 val trackId = albums[i].tracks.first().id
                 Column(
@@ -407,7 +508,8 @@ private fun NowPlayingView(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: Text
 private fun ProgressBar(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit, font: FontFamily) {
     val dur = vm.durationMs.coerceAtLeast(1L)
     val pos = vm.positionMs.coerceIn(0L, dur)
-    val frac = pos.toFloat() / dur.toFloat()
+    val target = pos.toFloat() / dur.toFloat()
+    val frac by animateFloatAsState(target, tween(vm.animMs(400), easing = LinearEasing), label = "progress")
     val fill = if (st.color) st.selBg2 else st.fg
     Canvas(Modifier.fillMaxWidth().height(rowH * 0.5f)) {
         val barH = size.height * 0.45f
@@ -426,11 +528,12 @@ private fun ProgressBar(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUni
 @Composable
 private fun VolumeBar(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit, font: FontFamily) {
     val fill = if (st.color) st.selBg2 else st.fg
+    val vol by animateFloatAsState(vm.volume, tween(vm.animMs(90)), label = "volume")
     Canvas(Modifier.fillMaxWidth().height(rowH * 0.5f)) {
         val barH = size.height * 0.45f
         val y = (size.height - barH) / 2f
         drawRect(st.fg.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, barH))
-        drawRect(fill, Offset(0f, y), Size(size.width * vm.volume, barH))
+        drawRect(fill, Offset(0f, y), Size(size.width * vol, barH))
     }
     Text("Volume", color = st.fg, fontSize = fs * 0.8f, fontFamily = font)
 }

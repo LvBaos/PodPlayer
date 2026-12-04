@@ -1,8 +1,11 @@
 package io.github.podplayer
 
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,45 +46,29 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.atan2
 
 private const val STEP_DEG = 22f
+private const val HOLD_MS = 1500L
 
 enum class Glyph { MENU, PREV, NEXT, PLAY }
 
+/** Whole screen = just the iPod. Model / color / animation are chosen from Settings inside the iPod menu. */
 @Composable
 fun PodApp(vm: PodViewModel) {
-    val m = vm.model
-    val c = vm.color
     BackHandler(enabled = vm.stack.size > 1) { vm.menuBtn() }
-    Column(
-        Modifier
+    Crossfade(
+        targetState = vm.modelIndex * 16 + vm.colorIndex,
+        modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF3B3B41), Color(0xFF131316)))),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "‹", color = Color.White, fontSize = 34.sp,
-                modifier = Modifier.clickable { vm.prevModel() }.padding(horizontal = 18.dp, vertical = 4.dp),
-            )
-            Column(
-                Modifier.weight(1f).clickable { vm.nextColor() }.padding(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(m.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("${m.year}, ${c.name} (tap to change color)", color = Color(0xFFA0A0A8), fontSize = 12.sp)
-            }
-            Text(
-                "›", color = Color.White, fontSize = 34.sp,
-                modifier = Modifier.clickable { vm.nextModel() }.padding(horizontal = 18.dp, vertical = 4.dp),
-            )
-        }
+        animationSpec = tween(vm.animMs(350)),
+        label = "body",
+    ) { key ->
+        val m = MODELS[(key / 16).coerceIn(0, MODELS.lastIndex)]
+        val c = m.colors[(key % 16).coerceIn(0, m.colors.lastIndex)]
         BoxWithConstraints(
-            Modifier.weight(1f).fillMaxWidth().padding(14.dp),
+            Modifier.fillMaxSize().padding(14.dp),
             contentAlignment = Alignment.Center,
         ) {
             val h = minOf(maxHeight, maxWidth / m.aspect)
@@ -92,7 +79,7 @@ fun PodApp(vm: PodViewModel) {
 
 @Composable
 private fun IpodBody(vm: PodViewModel, m: IpodModel, c: ModelColor, w: Dp, h: Dp) {
-    val shape = RoundedCornerShape(w * (if (m.screen == null) 0.14f else 0.085f))
+    val shape = RoundedCornerShape(w * 0.085f)
     val brush = if (m.metal) {
         Brush.horizontalGradient(
             listOf(
@@ -117,31 +104,20 @@ private fun IpodBody(vm: PodViewModel, m: IpodModel, c: ModelColor, w: Dp, h: Dp
             .padding(top = w * 0.07f, bottom = w * 0.05f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val st = m.screen
-        if (st != null) {
-            Box(
-                Modifier
-                    .fillMaxWidth(m.screenW)
-                    .weight(m.screenWeight)
-                    .clip(RoundedCornerShape(w * 0.03f))
-                    .background(Color(0xFF0B0B0C))
-                    .padding(w * 0.014f),
-            ) {
-                LcdScreen(vm, st, Modifier.fillMaxSize().clip(RoundedCornerShape(w * 0.012f)))
-            }
-            Spacer(Modifier.height(w * 0.03f))
-        } else {
-            Box(
-                Modifier
-                    .size(w * 0.035f)
-                    .clip(CircleShape)
-                    .background(if (vm.isPlaying) Color(0xFF38D26B) else Color(0x66000000)),
-            )
-            Spacer(Modifier.height(w * 0.04f))
+        Box(
+            Modifier
+                .fillMaxWidth(m.screenW)
+                .weight(m.screenWeight)
+                .clip(RoundedCornerShape(w * 0.03f))
+                .background(Color(0xFF0B0B0C))
+                .padding(w * 0.014f),
+        ) {
+            LcdScreen(vm, m.screen, Modifier.fillMaxSize().clip(RoundedCornerShape(w * 0.012f)))
         }
+        Spacer(Modifier.height(w * 0.03f))
 
         BoxWithConstraints(
-            Modifier.fillMaxWidth().weight(if (st != null) 1f - m.screenWeight else 1f),
+            Modifier.fillMaxWidth().weight(1f - m.screenWeight),
             contentAlignment = Alignment.Center,
         ) {
             val gap = w * 0.03f
@@ -205,8 +181,23 @@ private fun ClickWheel(vm: PodViewModel, c: ModelColor, dia: Dp, zones: Boolean,
                     var last = angle(start - ctr)
                     var acc = 0f
                     var moved = false
+                    var held = false
+                    // secret: holding the center button (only on the About page) opens Breakout
+                    val canHold = (start - ctr).getDistance() < r * 0.4f && vm.canHold()
+                    val deadline = down.uptimeMillis + HOLD_MS
                     while (true) {
-                        val ev = awaitPointerEvent()
+                        val ev = if (canHold && !held && !moved) {
+                            val left = deadline - SystemClock.uptimeMillis()
+                            if (left <= 0L) null else withTimeoutOrNull(left) { awaitPointerEvent() }
+                        } else {
+                            awaitPointerEvent()
+                        }
+                        if (ev == null) {
+                            held = true
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            vm.centerHold()
+                            continue
+                        }
                         val ch = ev.changes.firstOrNull() ?: break
                         if (!ch.pressed) break
                         val pos = ch.position
@@ -233,7 +224,7 @@ private fun ClickWheel(vm: PodViewModel, c: ModelColor, dia: Dp, zones: Boolean,
                             }
                         }
                     }
-                    if (!moved) {
+                    if (!moved && !held) {
                         val rel = start - ctr
                         val dist = rel.getDistance()
                         if (dist < r * 0.4f) {

@@ -20,7 +20,7 @@ class IpodModel(
     val name: String,
     val year: String,
     val layout: Layout,
-    val screen: ScreenStyle?,
+    val screen: ScreenStyle,
     val aspect: Float,        // body width / height
     val screenW: Float,       // screen width as fraction of body width
     val screenWeight: Float,  // share of body height used by the screen block
@@ -85,5 +85,4 @@ val MODELS: List<IpodModel> = listOf(
         ),
     ),
     IpodModel("iPod nano 3G", "2007", Layout.WHEEL, COLOR_UI, 0.74f, 0.88f, 0.46f, 0.64f, true, ALU),
-    IpodModel("iPod shuffle 2G", "2006", Layout.WHEEL, null, 0.80f, 0.0f, 0.0f, 0.86f, true, ALU),
 )

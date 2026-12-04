@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+- Animations: sliding page transitions, gliding selection bar, smooth progress/volume bars, model/color cross-fade, smoother Cover Flow
+- Settings > Animation: Off / Fast / Normal / Slow / Very Slow
+- Removed the iPod shuffle model and the model/color bar at the top: pick Model and Color from Settings (lists inside the iPod menu)
+- About page: songs, capacity, available storage (with usage bar), version, model, device
+- Easter egg: Breakout (hold the center button on About). Wheel = paddle, center = launch/pause, MENU = exit
+
 ## 0.5.0
 Based on a screen recording of a reference iPod-classic app.
 - Cover Flow (3D tilted covers + reflection) under Music > Cover Flow

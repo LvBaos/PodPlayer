@@ -7,10 +7,14 @@ Plays the music stored on your phone, keeps playing in the background (media not
 
 ## Models
 
-11 generations, ~33 colors: 1G, 3G, 4G (+U2), mini (5 colors), photo (+U2), video (white/black),
-nano 1G, nano 2G (5 colors), classic (silver/black), nano 3G (5 colors), shuffle 2G (no screen, 5 colors).
+10 generations, ~28 colors: 1G, 3G, 4G (+U2), mini (5 colors), photo (+U2), video (white/black),
+nano 1G, nano 2G (5 colors), classic (silver/black), nano 3G (5 colors).
 
-Switch model with the `‹ ›` arrows at the top, tap the model name to change color.
+Pick model and color in **Settings > Model / Color**; animation speed in **Settings > Animation**.
+
+## v0.6 highlights
+
+Animations with adjustable speed, model/color pickers inside the menu, About with storage, hidden Breakout. See `CHANGELOG.md`.
 
 ## v0.5 highlights
 
@@ -22,7 +26,6 @@ media-notification controls (seek bar, prev/play/next, Stop). See `CHANGELOG.md`
 - Drag your finger around the wheel to scroll. Tap the center to select.
 - Tap MENU / ⏮ / ⏭ / ⏯ on the wheel (or the separate buttons on 1G and 3G).
 - Now Playing: rotate = volume, press center = scrub mode, rotate = seek.
-- Shuffle: rotate = volume, center = play/pause, MENU = volume up, bottom = volume down.
 - Android Back works like MENU.
 
 ## Build

@@ -31,7 +31,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Kind { MENU, NOW, COVER }
+const val APP_VERSION = "0.6.0"
+
+/** Animation speed presets (Settings > Animation). Scale multiplies every animation duration; 0 = no animation. */
+val ANIM_NAMES = listOf("Off", "Fast", "Normal", "Slow", "Very Slow")
+private val ANIM_SCALES = floatArrayOf(0f, 0.5f, 1f, 1.8f, 3f)
+
+enum class Kind { MENU, NOW, COVER, ABOUT, GAME }
 
 class Item(
     val label: String,
@@ -69,6 +75,7 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
     private var controller: MediaController? = null
     private var volumeJob: Job? = null
     val sfx = Sfx(app)
+    val game = BreakoutGame()
 
     // ---- look ----
     var modelIndex by mutableIntStateOf(prefs.getInt("model", 8).coerceIn(0, MODELS.lastIndex))
@@ -76,9 +83,17 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
     var colorIndex by mutableIntStateOf(prefs.getInt("color", 1))
         private set
     var clickSound by mutableStateOf(prefs.getBoolean("click", true))
+    var animIndex by mutableIntStateOf(prefs.getInt("anim", 2).coerceIn(0, ANIM_NAMES.lastIndex))
+        private set
 
     val model: IpodModel get() = MODELS[modelIndex]
     val color: ModelColor get() = model.colors[colorIndex.coerceIn(0, model.colors.lastIndex)]
+
+    /** Duration in ms for an animation whose "Normal" length is [base]. */
+    fun animMs(base: Int): Int = (base * ANIM_SCALES[animIndex]).toInt()
+
+    /** +1 when the last navigation went deeper, -1 when it went back (used for slide direction). */
+    var navDir = 1
 
     // ---- library ----
     var allTracks by mutableStateOf<List<Track>>(emptyList())
@@ -136,30 +151,30 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------------- model switching ----------------
+    // ---------------- look settings ----------------
     fun setModel(i: Int) {
-        modelIndex = (i + MODELS.size) % MODELS.size
+        modelIndex = i.coerceIn(0, MODELS.lastIndex)
         colorIndex = 0
         prefs.edit().putInt("model", modelIndex).putInt("color", 0).apply()
-        if (model.screen == null && now == null && tracks.isNotEmpty()) {
-            playQueue(tracks.shuffled(), 0, openNowPlaying = false)
-        }
     }
 
-    fun nextModel() = setModel(modelIndex + 1)
-    fun prevModel() = setModel(modelIndex - 1)
-
-    fun nextColor() {
-        colorIndex = (colorIndex + 1) % model.colors.size
+    fun setColor(i: Int) {
+        colorIndex = i.coerceIn(0, model.colors.lastIndex)
         prefs.edit().putInt("color", colorIndex).apply()
+    }
+
+    fun setAnim(i: Int) {
+        animIndex = i.coerceIn(0, ANIM_NAMES.lastIndex)
+        prefs.edit().putInt("anim", animIndex).apply()
     }
 
     // ---------------- wheel input ----------------
     fun rotate(dir: Int) {
         val p = stack.last()
-        when {
-            model.screen == null -> changeVolume(dir)
-            p.kind == Kind.NOW -> if (scrubbing) seekBy(dir * 5000L) else changeVolume(dir)
+        when (p.kind) {
+            Kind.NOW -> if (scrubbing) seekBy(dir * 5000L) else changeVolume(dir)
+            Kind.GAME -> game.move(dir)
+            Kind.ABOUT -> Unit
             else -> {
                 val n = p.items.size
                 if (n > 0) {
@@ -172,36 +187,39 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun center() {
-        if (model.screen == null) {
-            togglePlay()
-            return
-        }
         val p = stack.last()
-        if (p.kind == Kind.NOW) {
-            scrubbing = !scrubbing
-        } else {
-            p.items.getOrNull(p.selected)?.let { it.onSelect() }
+        when (p.kind) {
+            Kind.NOW -> scrubbing = !scrubbing
+            Kind.GAME -> game.action()
+            Kind.ABOUT -> Unit
+            else -> p.items.getOrNull(p.selected)?.let { it.onSelect() }
+        }
+    }
+
+    /** Secret: holding the center button on the About page opens Breakout. */
+    fun canHold(): Boolean = stack.last().kind == Kind.ABOUT
+
+    fun centerHold() {
+        if (stack.last().kind == Kind.ABOUT) {
+            game.reset()
+            push(Page("Breakout", Kind.GAME))
         }
     }
 
     fun menuBtn() {
-        when {
-            model.screen == null -> changeVolume(1)
-            scrubbing -> scrubbing = false
-            else -> pop()
-        }
+        if (scrubbing) scrubbing = false else pop()
     }
 
     fun playZone() {
-        if (model.screen == null) changeVolume(-1) else togglePlay()
+        if (stack.last().kind == Kind.GAME) game.action() else togglePlay()
     }
 
     fun next() {
-        controller?.seekToNext()
+        if (stack.last().kind == Kind.GAME) game.move(3) else controller?.seekToNext()
     }
 
     fun prev() {
-        controller?.seekToPrevious()
+        if (stack.last().kind == Kind.GAME) game.move(-3) else controller?.seekToPrevious()
     }
 
     // ---------------- library ----------------
@@ -335,11 +353,22 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- navigation / menus ----------------
     private fun push(p: Page) {
+        navDir = 1
         stack.add(p)
     }
 
     private fun pop() {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+        if (stack.size > 1) {
+            navDir = -1
+            stack.removeAt(stack.lastIndex)
+        }
+    }
+
+    /** Pre-select (and scroll to) the current choice when a picker list opens. */
+    private fun withSelection(p: Page, index: Int): Page {
+        p.selected = index
+        p.top = (index - visibleRows + 1).coerceAtLeast(0)
+        return p
     }
 
     private fun emptyItems() = listOf(Item("No music found", chevron = false) {})
@@ -359,16 +388,15 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun musicPage() = Page("Music") {
         listOf(
-            Item("Cover Flow") { push(coverFlowPage()) },
+            Item("Cover Flow") { push(Page("Cover Flow", Kind.COVER) { coverItems() }) },
             Item("Artists") { push(artistsPage()) },
             Item("Albums") { push(albumsPage()) },
             Item("Songs") { push(songsPage("Songs", tracks)) },
         )
     }
 
-    private fun coverFlowPage() = Page("Cover Flow", Kind.COVER) {
+    private fun coverItems(): List<Item> =
         albums.map { a -> Item(a.name) { push(songsPage(a.name, a.tracks)) } }
-    }
 
     private fun songsPage(title: String, list: List<Track>) = Page(title) {
         if (list.isEmpty()) emptyItems()
@@ -395,10 +423,35 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun modelsPage() = Page("Model") {
+        MODELS.mapIndexed { i, m ->
+            Item(m.name, chevron = false, badge = if (i == modelIndex) true else null) {
+                setModel(i)
+                pop()
+            }
+        }
+    }
+
+    private fun colorsPage() = Page("Color") {
+        model.colors.mapIndexed { i, c ->
+            Item(c.name, chevron = false, badge = if (i == colorIndex) true else null) {
+                setColor(i)
+                pop()
+            }
+        }
+    }
+
+    private fun animPage() = Page("Animation") {
+        ANIM_NAMES.mapIndexed { i, n ->
+            Item(n, chevron = false, badge = if (i == animIndex) true else null) { setAnim(i) }
+        }
+    }
+
     private fun settingsPage() = Page("Settings") {
         listOf(
-            Item("Model", model.name, false) { nextModel() },
-            Item("Color", color.name, false) { nextColor() },
+            Item("Model", model.name) { push(withSelection(modelsPage(), modelIndex)) },
+            Item("Color", color.name) { push(withSelection(colorsPage(), colorIndex)) },
+            Item("Animation", ANIM_NAMES[animIndex]) { push(withSelection(animPage(), animIndex)) },
             Item("Clicker", if (clickSound) "On" else "Off", false) {
                 clickSound = !clickSound
                 prefs.edit().putBoolean("click", clickSound).apply()
@@ -425,15 +478,7 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
             },
             Item("Exclude Directories") { push(excludePage()) },
             Item("Rescan Library", chevron = false) { loadLibrary() },
-            Item("About") { push(aboutPage()) },
-        )
-    }
-
-    private fun aboutPage() = Page("About") {
-        listOf(
-            Item("PodPlayer 0.5.0", chevron = false) {},
-            Item("Open source - MIT", chevron = false) {},
-            Item("Fan project, not made by Apple", chevron = false) {},
+            Item("About") { push(Page("About", Kind.ABOUT)) },
         )
     }
 }
