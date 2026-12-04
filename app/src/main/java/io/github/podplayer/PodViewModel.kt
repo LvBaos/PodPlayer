@@ -31,12 +31,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Kind { MENU, NOW }
+enum class Kind { MENU, NOW, COVER }
 
 class Item(
     val label: String,
     val value: String? = null,
     val chevron: Boolean = true,
+    val badge: Boolean? = null,   // true = green check, false = red cross
     val onSelect: () -> Unit,
 )
 
@@ -59,26 +60,45 @@ class NowPlaying(
     val count: Int,
 )
 
+class Album(val name: String, val artist: String, val tracks: List<Track>)
+
 @OptIn(UnstableApi::class)
 class PodViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("pod", Context.MODE_PRIVATE)
     private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var controller: MediaController? = null
     private var volumeJob: Job? = null
+    val sfx = Sfx(app)
 
     // ---- look ----
     var modelIndex by mutableIntStateOf(prefs.getInt("model", 8).coerceIn(0, MODELS.lastIndex))
         private set
-    var colorIndex by mutableIntStateOf(prefs.getInt("color", 0))
+    var colorIndex by mutableIntStateOf(prefs.getInt("color", 1))
         private set
     var clickSound by mutableStateOf(prefs.getBoolean("click", true))
 
     val model: IpodModel get() = MODELS[modelIndex]
     val color: ModelColor get() = model.colors[colorIndex.coerceIn(0, model.colors.lastIndex)]
 
-    // ---- library / player state ----
-    var tracks by mutableStateOf<List<Track>>(emptyList())
+    // ---- library ----
+    var allTracks by mutableStateOf<List<Track>>(emptyList())
         private set
+    var excluded by mutableStateOf<Set<String>>(prefs.getStringSet("excluded", emptySet())?.toSet() ?: emptySet())
+        private set
+    var scanning by mutableStateOf(true)
+        private set
+
+    val tracks: List<Track> by derivedStateOf { allTracks.filter { it.dir !in excluded } }
+    val albums: List<Album> by derivedStateOf {
+        tracks.groupBy { it.album }
+            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+            .map { (name, list) ->
+                val sorted = list.sortedBy { it.trackNo }
+                Album(name, sorted.first().artist, sorted)
+            }
+    }
+
+    // ---- player state ----
     var isPlaying by mutableStateOf(false)
         private set
     var now by mutableStateOf<NowPlaying?>(null)
@@ -184,13 +204,31 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
         controller?.seekToPrevious()
     }
 
-    // ---------------- playback ----------------
+    // ---------------- library ----------------
     fun loadLibrary() {
         viewModelScope.launch {
-            tracks = withContext(Dispatchers.IO) { Library.load(getApplication()) }
+            scanning = true
+            val list = withContext(Dispatchers.IO) { Library.load(getApplication()) }
+            if (!prefs.getBoolean("excl_init", false)) {
+                val auto = list.map { it.dir }.distinct()
+                    .filter { Library.DEFAULT_EXCLUDE.containsMatchIn(it) }
+                excluded = excluded + auto
+                prefs.edit()
+                    .putStringSet("excluded", HashSet(excluded))
+                    .putBoolean("excl_init", true)
+                    .apply()
+            }
+            allTracks = list
+            scanning = false
         }
     }
 
+    private fun toggleDir(dir: String) {
+        excluded = if (dir in excluded) excluded - dir else excluded + dir
+        prefs.edit().putStringSet("excluded", HashSet(excluded)).apply()
+    }
+
+    // ---------------- playback ----------------
     private fun togglePlay() {
         val c = controller ?: return
         if (c.isPlaying) {
@@ -291,6 +329,7 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         controller?.release()
         controller = null
+        sfx.release()
         super.onCleared()
     }
 
@@ -305,25 +344,30 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun emptyItems() = listOf(Item("No music found", chevron = false) {})
 
-    private fun mainPage() = Page("PodPlayer") {
+    private fun mainPage() = Page("Menu") {
         listOf(
             Item("Music") { push(musicPage()) },
+            Item("Settings") { push(settingsPage()) },
             Item("Shuffle Songs") {
                 if (tracks.isNotEmpty()) playQueue(tracks.shuffled(), 0)
             },
             Item("Now Playing") {
                 if (stack.last().kind != Kind.NOW) push(Page("Now Playing", Kind.NOW))
             },
-            Item("Settings") { push(settingsPage()) },
         )
     }
 
     private fun musicPage() = Page("Music") {
         listOf(
+            Item("Cover Flow") { push(coverFlowPage()) },
             Item("Artists") { push(artistsPage()) },
             Item("Albums") { push(albumsPage()) },
             Item("Songs") { push(songsPage("Songs", tracks)) },
         )
+    }
+
+    private fun coverFlowPage() = Page("Cover Flow", Kind.COVER) {
+        albums.map { a -> Item(a.name) { push(songsPage(a.name, a.tracks)) } }
     }
 
     private fun songsPage(title: String, list: List<Track>) = Page(title) {
@@ -338,10 +382,16 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun albumsPage() = Page("Albums") {
-        val groups = tracks.groupBy { it.album }.toSortedMap(String.CASE_INSENSITIVE_ORDER).entries.toList()
-        if (groups.isEmpty()) emptyItems()
-        else groups.map { g ->
-            Item(g.key) { push(songsPage(g.key, g.value.sortedBy { it.trackNo })) }
+        val list = albums
+        if (list.isEmpty()) emptyItems()
+        else list.map { a -> Item(a.name) { push(songsPage(a.name, a.tracks)) } }
+    }
+
+    private fun excludePage() = Page("Exclude Directories") {
+        val dirs = allTracks.map { it.dir }.distinct().sorted()
+        if (dirs.isEmpty()) emptyItems()
+        else dirs.map { d ->
+            Item(d.removePrefix("/storage/emulated/0"), chevron = false, badge = d !in excluded) { toggleDir(d) }
         }
     }
 
@@ -373,13 +423,15 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
                 shuffle = !shuffle
                 controller?.shuffleModeEnabled = shuffle
             },
+            Item("Exclude Directories") { push(excludePage()) },
+            Item("Rescan Library", chevron = false) { loadLibrary() },
             Item("About") { push(aboutPage()) },
         )
     }
 
     private fun aboutPage() = Page("About") {
         listOf(
-            Item("PodPlayer 1.0", chevron = false) {},
+            Item("PodPlayer 0.5.0", chevron = false) {},
             Item("Open source - MIT", chevron = false) {},
             Item("Fan project, not made by Apple", chevron = false) {},
         )

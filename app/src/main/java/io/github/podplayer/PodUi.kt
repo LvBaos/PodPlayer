@@ -1,7 +1,6 @@
 package io.github.podplayer
 
 import android.view.HapticFeedbackConstants
-import android.view.SoundEffectConstants
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -345,7 +344,9 @@ private fun DrawScope.drawGlyph(g: Glyph, cx: Float, cy: Float, s: Float, color:
 }
 
 private fun fx(view: View, vm: PodViewModel, tick: Boolean = false) {
-    if (vm.clickSound) view.playSoundEffect(SoundEffectConstants.CLICK)
+    if (vm.clickSound) {
+        if (tick) vm.sfx.tick() else vm.sfx.click()
+    }
     view.performHapticFeedback(
         if (tick) HapticFeedbackConstants.CLOCK_TICK else HapticFeedbackConstants.VIRTUAL_KEY,
     )

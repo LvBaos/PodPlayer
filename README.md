@@ -12,6 +12,11 @@ nano 1G, nano 2G (5 colors), classic (silver/black), nano 3G (5 colors), shuffle
 
 Switch model with the `‹ ›` arrows at the top, tap the model name to change color.
 
+## v0.5 highlights
+
+Cover Flow, album-art menu pane, scan screen, Exclude Directories, click/tick sound FX,
+media-notification controls (seek bar, prev/play/next, Stop). See `CHANGELOG.md`.
+
 ## Controls
 
 - Drag your finger around the wheel to scroll. Tap the center to select.
@@ -22,8 +27,10 @@ Switch model with the `‹ ›` arrows at the top, tap the model name to change 
 
 ## Build
 
-**GitHub (no setup):** push this repo to GitHub. Open the *Actions* tab, the *Build APK* workflow
-produces `PodPlayer-apk` (download it). Push a tag such as `v1.0.0` to also get it under *Releases*.
+**GitHub (no setup):** push this repo to GitHub. Open the *Actions* tab, the *Build APK (debug)* workflow
+produces `PodPlayer-debug-apk` (download it).
+
+**Signed release:** follow `docs/RELEASING.md` (create a keystore, add 4 secrets, push a tag like `v0.5.0`).
 
 **Android Studio:** open the folder, let it sync, press Run. (JDK 17, Android SDK 34.)
 
@@ -32,6 +39,11 @@ produces `PodPlayer-apk` (download it). Push a tag such as `v1.0.0` to also get 
 ## Stack
 
 Kotlin, Jetpack Compose, Media3 (ExoPlayer + MediaSessionService), MediaStore. No ads, no tracking, no network.
+
+## Troubleshooting
+
+- Cover Flow tilts the wrong way on your device: flip `CF_TILT_SIGN` in `Screens.kt`.
+- No album art: art needs Android 10+ and artwork embedded in files / present in MediaStore.
 
 ## Add a model
 
