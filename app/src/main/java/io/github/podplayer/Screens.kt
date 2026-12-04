@@ -296,7 +296,7 @@ private fun CoverFlowView(vm: PodViewModel, page: Page, st: ScreenStyle, rowH: D
                 val off = i - sel
                 val a = abs(off)
                 val dir = if (off < 0f) -1f else 1f
-                val shift = dir * (s * (minOf(a, 1f) * 0.72f + maxOf(a - 1f, 0f) * 0.2f))
+                val shift = s * (dir * (minOf(a, 1f) * 0.72f + maxOf(a - 1f, 0f) * 0.2f))
                 val tilt = CF_TILT_SIGN * dir * minOf(a, 1f) * 62f
                 val trackId = albums[i].tracks.first().id
                 Column(
