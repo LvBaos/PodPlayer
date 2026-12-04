@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 (0.7 was skipped)
+- **New package name: `com.baos.podplayer`.** This is a different app id, so Android treats it as a new app: uninstall the old one first.
+- First start now opens a **Setup** page that gathers everything: Model, Color, Animation, Clicker and Scan Folders, then "Start listening"
+- **Scan Folders** replaces Exclude Directories: you tick the folders to scan (sensible pre-selection, Select all / none). New folders found later are pre-selected too
+- Credits: on About, hold MENU for the developer credit and the list of open-source libraries used (see THIRD_PARTY_NOTICES.md)
+- About: hold the center button for the Breakout easter egg (unchanged)
+
 ## 0.6.0
 - Animations: sliding page transitions, gliding selection bar, smooth progress/volume bars, model/color cross-fade, smoother Cover Flow
 - Settings > Animation: Off / Fast / Normal / Slow / Very Slow

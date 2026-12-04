@@ -1,4 +1,4 @@
-package io.github.podplayer
+package com.baos.podplayer
 
 import android.content.Intent
 import android.os.Bundle
@@ -95,6 +95,6 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
-        const val ACTION_STOP = "io.github.podplayer.STOP"
+        const val ACTION_STOP = "com.baos.podplayer.STOP"
     }
 }

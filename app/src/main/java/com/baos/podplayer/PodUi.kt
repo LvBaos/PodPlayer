@@ -1,4 +1,4 @@
-package io.github.podplayer
+package com.baos.podplayer
 
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -182,8 +183,18 @@ private fun ClickWheel(vm: PodViewModel, c: ModelColor, dia: Dp, zones: Boolean,
                     var acc = 0f
                     var moved = false
                     var held = false
-                    // secret: holding the center button (only on the About page) opens Breakout
-                    val canHold = (start - ctr).getDistance() < r * 0.4f && vm.canHold()
+                    // secrets on the About page: hold center = Breakout, hold MENU = credits
+                    val rel0 = start - ctr
+                    val dist0 = rel0.getDistance()
+                    val ang0 = angle(rel0)
+                    val inCenter = dist0 < r * 0.4f
+                    val inMenuZone = zones && !inCenter && dist0 <= r && ang0 >= -135f && ang0 < -45f
+                    val holdKind = when {
+                        inCenter && vm.canHold() -> 1
+                        inMenuZone && vm.canHoldMenu() -> 2
+                        else -> 0
+                    }
+                    val canHold = holdKind != 0
                     val deadline = down.uptimeMillis + HOLD_MS
                     while (true) {
                         val ev = if (canHold && !held && !moved) {
@@ -195,7 +206,7 @@ private fun ClickWheel(vm: PodViewModel, c: ModelColor, dia: Dp, zones: Boolean,
                         if (ev == null) {
                             held = true
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            vm.centerHold()
+                            if (holdKind == 1) vm.centerHold() else vm.menuHold()
                             continue
                         }
                         val ch = ev.changes.firstOrNull() ?: break
@@ -283,10 +294,17 @@ private fun PodButton(vm: PodViewModel, c: ModelColor, g: Glyph, modifier: Modif
             .shadow(2.dp, shape)
             .clip(shape)
             .background(c.center)
-            .clickable {
-                fx(view, vm)
-                onClick()
-            },
+            .tapOrHold(
+                canHold = { g == Glyph.MENU && vm.canHoldMenu() },
+                onHold = {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    vm.menuHold()
+                },
+                onTap = {
+                    fx(view, vm)
+                    onClick()
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (g == Glyph.MENU) {
@@ -303,6 +321,31 @@ private fun PodButton(vm: PodViewModel, c: ModelColor, g: Glyph, modifier: Modif
         }
     }
 }
+
+/** Tap = onTap; holding for HOLD_MS (when canHold()) = onHold instead. */
+private fun Modifier.tapOrHold(canHold: () -> Boolean, onHold: () -> Unit, onTap: () -> Unit): Modifier =
+    this.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown()
+            if (canHold()) {
+                var released = false
+                val up = withTimeoutOrNull(HOLD_MS) {
+                    val u = waitForUpOrCancellation()
+                    released = true
+                    u
+                }
+                if (!released) {
+                    onHold()
+                    waitForUpOrCancellation()
+                } else if (up != null) {
+                    onTap()
+                }
+            } else {
+                val up = waitForUpOrCancellation()
+                if (up != null) onTap()
+            }
+        }
+    }
 
 private fun DrawScope.drawGlyph(g: Glyph, cx: Float, cy: Float, s: Float, color: Color) {
     val h = s * 0.6f

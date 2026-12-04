@@ -13,15 +13,15 @@ val keystoreProps = Properties().apply {
 fun secret(env: String, key: String): String? = System.getenv(env) ?: keystoreProps.getProperty(key)
 
 android {
-    namespace = "io.github.podplayer"
+    namespace = "com.baos.podplayer"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "io.github.podplayer"
+        applicationId = "com.baos.podplayer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.8.0"
     }
 
     signingConfigs {

@@ -1,4 +1,4 @@
-package io.github.podplayer
+package com.baos.podplayer
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box

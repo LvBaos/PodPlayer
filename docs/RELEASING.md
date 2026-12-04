@@ -3,6 +3,8 @@
 Android chỉ cài/cập nhật được khi APK được ký. **Một khóa (keystore) dùng mãi mãi cho app này** — mất khóa là
 người dùng không thể update, phải gỡ cài lại.
 
+> Lưu ý: applicationId hiện là `com.baos.podplayer`. Đổi applicationId = app mới, người dùng phải gỡ bản cũ và cài lại.
+
 ## 1. Tạo keystore (làm 1 lần, trên Linux Mint)
 
 ```bash

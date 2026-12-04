@@ -12,13 +12,17 @@ nano 1G, nano 2G (5 colors), classic (silver/black), nano 3G (5 colors).
 
 Pick model and color in **Settings > Model / Color**; animation speed in **Settings > Animation**.
 
+## v0.8 highlights
+
+Package `com.baos.podplayer`, first-start Setup, Scan Folders (choose what to scan), credits with open-source libraries (About > hold MENU). See `CHANGELOG.md`.
+
 ## v0.6 highlights
 
 Animations with adjustable speed, model/color pickers inside the menu, About with storage, hidden Breakout. See `CHANGELOG.md`.
 
 ## v0.5 highlights
 
-Cover Flow, album-art menu pane, scan screen, Exclude Directories, click/tick sound FX,
+Cover Flow, album-art menu pane, scan screen, folder filtering, click/tick sound FX,
 media-notification controls (seek bar, prev/play/next, Stop). See `CHANGELOG.md`.
 
 ## Controls

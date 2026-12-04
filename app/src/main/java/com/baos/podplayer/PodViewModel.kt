@@ -1,4 +1,4 @@
-package io.github.podplayer
+package com.baos.podplayer
 
 import android.app.Application
 import android.content.ComponentName
@@ -31,7 +31,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-const val APP_VERSION = "0.6.0"
+const val APP_VERSION = "0.8.0"
+
+/** Open-source libraries used by the app (shown in About > hold MENU, and in THIRD_PARTY_NOTICES.md). */
+val LIBRARIES = listOf(
+    "Kotlin + Coroutines" to "Apache-2.0",
+    "Jetpack Compose" to "Apache-2.0",
+    "AndroidX Activity" to "Apache-2.0",
+    "AndroidX Lifecycle" to "Apache-2.0",
+    "AndroidX Core" to "Apache-2.0",
+    "AndroidX Media3" to "Apache-2.0",
+    "Google Guava" to "Apache-2.0",
+)
 
 /** Animation speed presets (Settings > Animation). Scale multiplies every animation duration; 0 = no animation. */
 val ANIM_NAMES = listOf("Off", "Fast", "Normal", "Slow", "Very Slow")
@@ -50,6 +61,7 @@ class Item(
 class Page(
     val title: String,
     val kind: Kind = Kind.MENU,
+    val pane: Boolean = false,   // show the album-art pane next to this menu (main menu only)
     itemsFn: () -> List<Item> = { emptyList() },
 ) {
     val items: List<Item> by derivedStateOf(itemsFn)
@@ -98,12 +110,14 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
     // ---- library ----
     var allTracks by mutableStateOf<List<Track>>(emptyList())
         private set
-    var excluded by mutableStateOf<Set<String>>(prefs.getStringSet("excluded", emptySet())?.toSet() ?: emptySet())
+    /** Folders the user chose to scan (Setup / Settings > Scan Folders). */
+    var scanSel by mutableStateOf<Set<String>>(prefs.getStringSet("scan_dirs", emptySet())?.toSet() ?: emptySet())
         private set
+    private var knownDirs: Set<String> = prefs.getStringSet("known_dirs", emptySet())?.toSet() ?: emptySet()
     var scanning by mutableStateOf(true)
         private set
 
-    val tracks: List<Track> by derivedStateOf { allTracks.filter { it.dir !in excluded } }
+    val tracks: List<Track> by derivedStateOf { allTracks.filter { it.dir in scanSel } }
     val albums: List<Album> by derivedStateOf {
         tracks.groupBy { it.album }
             .toSortedMap(String.CASE_INSENSITIVE_ORDER)
@@ -137,7 +151,7 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
     val stack = mutableStateListOf<Page>()
 
     init {
-        stack.add(mainPage())
+        stack.add(if (prefs.getBoolean("setup_done", false)) mainPage() else setupPage())
         readVolume()
         connect()
         viewModelScope.launch {
@@ -206,6 +220,13 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun canHoldMenu(): Boolean = stack.last().kind == Kind.ABOUT
+
+    /** Secret: holding MENU on the About page opens the credits. */
+    fun menuHold() {
+        if (stack.last().kind == Kind.ABOUT) push(creditsPage())
+    }
+
     fun menuBtn() {
         if (scrubbing) scrubbing = false else pop()
     }
@@ -227,13 +248,15 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             scanning = true
             val list = withContext(Dispatchers.IO) { Library.load(getApplication()) }
-            if (!prefs.getBoolean("excl_init", false)) {
-                val auto = list.map { it.dir }.distinct()
-                    .filter { Library.DEFAULT_EXCLUDE.containsMatchIn(it) }
-                excluded = excluded + auto
+            val dirs = list.map { it.dir }.distinct()
+            val fresh = dirs.filter { it !in knownDirs }
+            if (fresh.isNotEmpty()) {
+                // new folders are pre-selected unless they look like ringtones / recordings / chat apps
+                scanSel = scanSel + fresh.filter { !Library.DEFAULT_EXCLUDE.containsMatchIn(it) }
+                knownDirs = knownDirs + fresh
                 prefs.edit()
-                    .putStringSet("excluded", HashSet(excluded))
-                    .putBoolean("excl_init", true)
+                    .putStringSet("scan_dirs", HashSet(scanSel))
+                    .putStringSet("known_dirs", HashSet(knownDirs))
                     .apply()
             }
             allTracks = list
@@ -241,9 +264,20 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun setScan(sel: Set<String>) {
+        scanSel = sel
+        prefs.edit().putStringSet("scan_dirs", HashSet(sel)).apply()
+    }
+
     private fun toggleDir(dir: String) {
-        excluded = if (dir in excluded) excluded - dir else excluded + dir
-        prefs.edit().putStringSet("excluded", HashSet(excluded)).apply()
+        setScan(if (dir in scanSel) scanSel - dir else scanSel + dir)
+    }
+
+    private fun finishSetup() {
+        prefs.edit().putBoolean("setup_done", true).apply()
+        navDir = 1
+        stack.clear()
+        stack.add(mainPage())
     }
 
     // ---------------- playback ----------------
@@ -373,7 +407,7 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun emptyItems() = listOf(Item("No music found", chevron = false) {})
 
-    private fun mainPage() = Page("Menu") {
+    private fun mainPage() = Page("Menu", pane = true) {
         listOf(
             Item("Music") { push(musicPage()) },
             Item("Settings") { push(settingsPage()) },
@@ -415,11 +449,14 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
         else list.map { a -> Item(a.name) { push(songsPage(a.name, a.tracks)) } }
     }
 
-    private fun excludePage() = Page("Exclude Directories") {
+    private fun scanPage() = Page("Scan Folders") {
         val dirs = allTracks.map { it.dir }.distinct().sorted()
         if (dirs.isEmpty()) emptyItems()
-        else dirs.map { d ->
-            Item(d.removePrefix("/storage/emulated/0"), chevron = false, badge = d !in excluded) { toggleDir(d) }
+        else listOf(
+            Item("Select all", chevron = false) { setScan(dirs.toSet()) },
+            Item("Select none", chevron = false) { setScan(emptySet()) },
+        ) + dirs.map { d ->
+            Item(d.removePrefix("/storage/emulated/0"), chevron = false, badge = d in scanSel) { toggleDir(d) }
         }
     }
 
@@ -447,15 +484,25 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Items shared by the first-start Setup and by Settings. */
+    private fun commonItems(): List<Item> = listOf(
+        Item("Model", model.name) { push(withSelection(modelsPage(), modelIndex)) },
+        Item("Color", color.name) { push(withSelection(colorsPage(), colorIndex)) },
+        Item("Animation", ANIM_NAMES[animIndex]) { push(withSelection(animPage(), animIndex)) },
+        Item("Clicker", if (clickSound) "On" else "Off", false) {
+            clickSound = !clickSound
+            prefs.edit().putBoolean("click", clickSound).apply()
+        },
+        Item("Scan Folders", scanSel.size.toString()) { push(scanPage()) },
+    )
+
+    /** First start: everything in one place, then "Start listening". */
+    private fun setupPage() = Page("Setup") {
+        commonItems() + Item("Start listening", chevron = false) { finishSetup() }
+    }
+
     private fun settingsPage() = Page("Settings") {
-        listOf(
-            Item("Model", model.name) { push(withSelection(modelsPage(), modelIndex)) },
-            Item("Color", color.name) { push(withSelection(colorsPage(), colorIndex)) },
-            Item("Animation", ANIM_NAMES[animIndex]) { push(withSelection(animPage(), animIndex)) },
-            Item("Clicker", if (clickSound) "On" else "Off", false) {
-                clickSound = !clickSound
-                prefs.edit().putBoolean("click", clickSound).apply()
-            },
+        commonItems() + listOf(
             Item(
                 "Repeat",
                 when (repeatMode) {
@@ -476,9 +523,17 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
                 shuffle = !shuffle
                 controller?.shuffleModeEnabled = shuffle
             },
-            Item("Exclude Directories") { push(excludePage()) },
             Item("Rescan Library", chevron = false) { loadLibrary() },
             Item("About") { push(Page("About", Kind.ABOUT)) },
         )
+    }
+
+    private fun creditsPage() = Page("Credits") {
+        listOf(
+            Item("Developer", "baos", false) {},
+            Item("thank you for using", chevron = false) {},
+            Item("our shit apps ;)", chevron = false) {},
+            Item("Open source libraries", chevron = false) {},
+        ) + LIBRARIES.map { lib -> Item(lib.first, lib.second, false) {} }
     }
 }

@@ -1,4 +1,4 @@
-package io.github.podplayer
+package com.baos.podplayer
 
 import android.content.Context
 import android.os.BatteryManager
@@ -134,7 +134,7 @@ private fun PageBody(vm: PodViewModel, p: Page, st: ScreenStyle, rows: Int, rowH
         Kind.ABOUT -> AboutView(vm, st, rowH, fs, font)
         Kind.GAME -> BreakoutView(vm, st, rowH, fs, font)
         Kind.MENU -> {
-            val pane = st.color && p === vm.stack.first()
+            val pane = st.color && p.pane
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(if (pane) 0.56f else 1f).fillMaxHeight()) {
                     MenuView(vm, p, st, rows, rowH, fs, font)

@@ -1,4 +1,4 @@
-package io.github.podplayer
+package com.baos.podplayer
 
 import android.Manifest
 import android.content.pm.PackageManager
