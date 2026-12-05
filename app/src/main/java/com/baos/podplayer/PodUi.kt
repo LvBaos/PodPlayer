@@ -78,18 +78,27 @@ fun PodApp(vm: PodViewModel) {
     }
 }
 
+/** Brushed-metal look: dark edges and one bright vertical streak at about a third of the width. */
+private fun metalBrush(base: Color): Brush {
+    val dark = base.red + base.green + base.blue < 0.9f
+    val hi = if (dark) 0.34f else 0.30f
+    return Brush.horizontalGradient(
+        0.00f to lerp(base, Color.Black, 0.30f),
+        0.10f to base,
+        0.22f to lerp(base, Color.White, hi * 0.35f),
+        0.36f to lerp(base, Color.White, hi),
+        0.47f to lerp(base, Color.White, hi * 0.2f),
+        0.64f to base,
+        0.80f to lerp(base, Color.White, hi * 0.15f),
+        1.00f to lerp(base, Color.Black, 0.30f),
+    )
+}
+
 @Composable
 private fun IpodBody(vm: PodViewModel, m: IpodModel, c: ModelColor, w: Dp, h: Dp) {
     val shape = RoundedCornerShape(w * 0.085f)
     val brush = if (m.metal) {
-        Brush.horizontalGradient(
-            listOf(
-                lerp(c.body, Color.Black, 0.14f),
-                lerp(c.body, Color.White, 0.28f),
-                c.body,
-                lerp(c.body, Color.Black, 0.18f),
-            ),
-        )
+        metalBrush(c.body)
     } else {
         Brush.verticalGradient(
             listOf(lerp(c.body, Color.White, 0.2f), c.body, lerp(c.body, Color.Black, 0.1f)),
@@ -101,7 +110,12 @@ private fun IpodBody(vm: PodViewModel, m: IpodModel, c: ModelColor, w: Dp, h: Dp
             .shadow(20.dp, shape)
             .clip(shape)
             .background(brush)
-            .border(1.dp, Color.White.copy(alpha = 0.3f), shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.07f), Color.Transparent, Color.Black.copy(alpha = 0.14f)),
+                ),
+            )
+            .border(1.dp, Color.White.copy(alpha = if (m.metal) 0.22f else 0.3f), shape)
             .padding(top = w * 0.07f, bottom = w * 0.05f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -163,9 +177,9 @@ private fun IpodBody(vm: PodViewModel, m: IpodModel, c: ModelColor, w: Dp, h: Dp
 @Composable
 private fun ClickWheel(vm: PodViewModel, c: ModelColor, dia: Dp, zones: Boolean, modifier: Modifier = Modifier) {
     val view = LocalView.current
-    val fs = with(LocalDensity.current) { (dia * 0.075f).toSp() }
+    val fs = with(LocalDensity.current) { (dia * 0.088f).toSp() }
     val wheelBrush = Brush.radialGradient(
-        listOf(lerp(c.wheel, Color.White, 0.14f), c.wheel, lerp(c.wheel, Color.Black, 0.1f)),
+        listOf(lerp(c.wheel, Color.White, 0.07f), c.wheel, lerp(c.wheel, Color.Black, 0.16f)),
     )
     Box(
         modifier
@@ -259,7 +273,7 @@ private fun ClickWheel(vm: PodViewModel, c: ModelColor, dia: Dp, zones: Boolean,
         if (zones) {
             Canvas(Modifier.fillMaxSize()) {
                 val rr = size.minDimension / 2f
-                val s = size.minDimension * 0.07f
+                val s = size.minDimension * 0.08f
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 drawGlyph(Glyph.PREV, cx - rr * 0.76f, cy, s, c.glyph)
@@ -270,7 +284,7 @@ private fun ClickWheel(vm: PodViewModel, c: ModelColor, dia: Dp, zones: Boolean,
                 "MENU",
                 color = c.glyph,
                 fontSize = fs,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = dia * 0.085f),
             )
         }
@@ -278,8 +292,12 @@ private fun ClickWheel(vm: PodViewModel, c: ModelColor, dia: Dp, zones: Boolean,
             Modifier
                 .size(dia * 0.4f)
                 .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(lerp(c.center, Color.White, 0.18f), c.center)))
-                .border(1.dp, Color.Black.copy(alpha = 0.1f), CircleShape),
+                .background(
+                    Brush.radialGradient(
+                        listOf(lerp(c.center, Color.White, 0.2f), c.center, lerp(c.center, Color.Black, 0.25f)),
+                    ),
+                )
+                .border(1.dp, Color.Black.copy(alpha = 0.3f), CircleShape),
         )
     }
 }

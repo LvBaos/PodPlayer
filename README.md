@@ -12,6 +12,10 @@ nano 1G, nano 2G (5 colors), classic (silver/black), nano 3G (5 colors).
 
 Pick model and color in **Settings > Model / Color**; animation speed in **Settings > Animation**.
 
+## v0.9 highlights
+
+Brushed-metal body, flatter wheel, smoother Cover Flow, faster list scrolling. PC workflow: `docs/PC_WORKFLOW.md`.
+
 ## v0.8 highlights
 
 Package `com.baos.podplayer`, first-start Setup, Scan Folders (choose what to scan), credits with open-source libraries (About > hold MENU). See `CHANGELOG.md`.

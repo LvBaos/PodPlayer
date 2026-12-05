@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 
 /** Album art by track id, cached in memory. Needs Android 10+ (ContentResolver.loadThumbnail). */
 object Art {
-    private val cache = LruCache<Long, ImageBitmap>(48)
+    private val cache = LruCache<Long, ImageBitmap>(64)
     private val missing: MutableSet<Long> = ConcurrentHashMap.newKeySet<Long>()
 
     suspend fun load(ctx: Context, trackId: Long): ImageBitmap? {
@@ -24,7 +24,7 @@ object Art {
         return withContext(Dispatchers.IO) {
             try {
                 val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, trackId)
-                val bmp = ctx.contentResolver.loadThumbnail(uri, Size(320, 320), null).asImageBitmap()
+                val bmp = ctx.contentResolver.loadThumbnail(uri, Size(256, 256), null).asImageBitmap()
                 cache.put(trackId, bmp)
                 bmp
             } catch (e: Exception) {

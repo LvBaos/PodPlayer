@@ -6,6 +6,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.media.AudioManager
 import android.net.Uri
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -31,7 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-const val APP_VERSION = "0.8.0"
+const val APP_VERSION = "0.9.0"
 
 /** Open-source libraries used by the app (shown in About > hold MENU, and in THIRD_PARTY_NOTICES.md). */
 val LIBRARIES = listOf(
@@ -148,6 +149,7 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     var visibleRows = 7
+    private var lastRotateAt = 0L
     val stack = mutableStateListOf<Page>()
 
     init {
@@ -191,8 +193,13 @@ class PodViewModel(app: Application) : AndroidViewModel(app) {
             Kind.ABOUT -> Unit
             else -> {
                 val n = p.items.size
+                // long lists: turning the wheel faster skips more rows per tick
+                val t = SystemClock.uptimeMillis()
+                val gap = t - lastRotateAt
+                lastRotateAt = t
+                val mult = if (n > 40) (if (gap < 30L) 4 else if (gap < 60L) 2 else 1) else 1
                 if (n > 0) {
-                    p.selected = (p.selected + dir).coerceIn(0, n - 1)
+                    p.selected = (p.selected + dir * mult).coerceIn(0, n - 1)
                     if (p.selected < p.top) p.top = p.selected
                     else if (p.selected >= p.top + visibleRows) p.top = p.selected - visibleRows + 1
                 }

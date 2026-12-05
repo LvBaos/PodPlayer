@@ -9,8 +9,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -384,7 +387,10 @@ private fun CoverFlowView(vm: PodViewModel, page: Page, st: ScreenStyle, rowH: D
         }
         return
     }
-    val sel by animateFloatAsState(page.selected.toFloat(), tween(vm.animMs(220)), label = "coverflow")
+    // a spring keeps its velocity when the wheel keeps turning, so fast scrolling stays fluid
+    val k = vm.animMs(100) / 100f
+    val spec: AnimationSpec<Float> = if (k <= 0f) snap() else spring(dampingRatio = 0.85f, stiffness = 700f / (k * k))
+    val sel by animateFloatAsState(page.selected.toFloat(), spec, label = "coverflow")
     val center = page.selected.coerceIn(0, albums.lastIndex)
     val current = albums[center]
     Column(Modifier.fillMaxSize()) {
@@ -397,8 +403,8 @@ private fun CoverFlowView(vm: PodViewModel, page: Page, st: ScreenStyle, rowH: D
                 val off = i - sel
                 val a = abs(off)
                 val dir = if (off < 0f) -1f else 1f
-                val shift = s * (dir * (minOf(a, 1f) * 0.72f + maxOf(a - 1f, 0f) * 0.2f))
-                val tilt = CF_TILT_SIGN * dir * minOf(a, 1f) * 62f
+                val shift = s * (dir * (minOf(a, 1f) * 0.77f + maxOf(a - 1f, 0f) * 0.2f))
+                val tilt = CF_TILT_SIGN * dir * minOf(a, 1f) * 58f
                 val trackId = albums[i].tracks.first().id
                 Column(
                     Modifier

@@ -81,7 +81,7 @@ val MODELS: List<IpodModel> = listOf(
         "iPod classic", "2007", Layout.WHEEL, COLOR_UI, 0.585f, 0.86f, 0.40f, 0.82f, true,
         listOf(
             c("Silver", 0xFFCBCDD0, 0xFFF1F1F2, 0xFFF1F1F2, 0xFF8B8E92),
-            c("Black", 0xFF222224, 0xFF1A1A1C, 0xFF1A1A1C, 0xFFC9C9CC),
+            c("Black", 0xFF202023, 0xFF1D1D20, 0xFF2B2B2E, 0xFFD0D0D3),
         ),
     ),
     IpodModel("iPod nano 3G", "2007", Layout.WHEEL, COLOR_UI, 0.74f, 0.88f, 0.46f, 0.64f, true, ALU),

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+Based on a second screen recording of the reference app (iPod classic, black).
+- Brushed-metal bodies: dark edges with one bright vertical streak, thin edge highlight
+- Flatter, darker click wheel with a domed center button; lighter-weight MENU label and larger glyphs
+- Cover Flow: spring animation that keeps its velocity during fast scrolling; geometry closer to the reference (58 degree tilt, tighter side covers)
+- Long lists (over 40 rows) scroll faster when the wheel turns faster
+- Lighter album-art thumbnails and a bigger cache
+- Gradle wrapper (`./gradlew`) and `docs/PC_WORKFLOW.md` + `scripts/podupdate.sh` for working from a PC
+
 ## 0.8.0 (0.7 was skipped)
 - **New package name: `com.baos.podplayer`.** This is a different app id, so Android treats it as a new app: uninstall the old one first.
 - First start now opens a **Setup** page that gathers everything: Model, Color, Animation, Clicker and Scan Folders, then "Start listening"
