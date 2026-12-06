@@ -12,6 +12,11 @@ nano 1G, nano 2G (5 colors), classic (silver/black), nano 3G (5 colors).
 
 Pick model and color in **Settings > Model / Color**; animation speed in **Settings > Animation**.
 
+## v1.0 highlights
+
+Lyrics read from the file's tags (MP3 / FLAC / M4A), star ratings, auto playlists + On-The-Go, equalizer, sleep timer,
+Hold switch, Vietnamese UI. See `CHANGELOG.md` and `docs/LYRICS.md`.
+
 ## v0.9 highlights
 
 Brushed-metal body, flatter wheel, smoother Cover Flow, faster list scrolling. PC workflow: `docs/PC_WORKFLOW.md`.
@@ -33,7 +38,8 @@ media-notification controls (seek bar, prev/play/next, Stop). See `CHANGELOG.md`
 
 - Drag your finger around the wheel to scroll. Tap the center to select.
 - Tap MENU / ⏮ / ⏭ / ⏯ on the wheel (or the separate buttons on 1G and 3G).
-- Now Playing: rotate = volume, press center = scrub mode, rotate = seek.
+- Now Playing: press center to cycle Volume, Scrub, Rating (stars), Lyrics. Rotate acts on the current mode.
+- Hold the center button on a song: add it to On-The-Go. The switch on the top edge is HOLD (locks the controls).
 - Android Back works like MENU.
 
 ## Build
@@ -50,6 +56,10 @@ produces `PodPlayer-debug-apk` (download it).
 ## Stack
 
 Kotlin, Jetpack Compose, Media3 (ExoPlayer + MediaSessionService), MediaStore. No ads, no tracking, no network.
+
+## Screenshots
+
+Add your own screenshots to `docs/screens/` and link them here (the app can be photographed in every model and color).
 
 ## Troubleshooting
 

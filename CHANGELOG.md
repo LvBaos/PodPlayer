@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0
+- **Lyrics from the audio file's own tags** (no .lrc needed): MP3 (ID3 USLT and SYLT), FLAC (Vorbis comment), M4A. Synced lyrics follow the music and the current line is highlighted; LRC text stored inside a tag is detected too. UTF-8 and UTF-16 tags are handled, so Vietnamese text is fine
+- Now Playing: the center button cycles Volume, Scrub, Rating (0-5 stars) and Lyrics
+- Playlists: Recently Played, Most Played, Top Rated (4+ stars) and On-The-Go (hold the center button on a song to add it). Play counts and ratings are stored locally in a small database
+- Equalizer with 11 presets, applied in the playback service
+- Sleep Timer (15 to 90 minutes), keeps working with the screen off
+- Hold switch on the top edge locks the wheel and buttons
+- Vietnamese interface (Setup / Settings > Language, follows the phone language by default) and correct sorting of accented titles
+- Sad face screen when there is nothing to play (no music, folders not selected, or no permission)
+- Adaptive launcher icon
+- 0.9 changes carried over: brushed-metal body, smoother Cover Flow, Gradle wrapper, PC workflow docs
+
 ## 0.9.0
 Based on a second screen recording of the reference app (iPod classic, black).
 - Brushed-metal bodies: dark edges with one bright vertical streak, thin edge highlight

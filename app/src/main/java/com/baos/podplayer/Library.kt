@@ -4,6 +4,8 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import java.text.Collator
+import java.util.Locale
 
 data class Track(
     val id: Long,
@@ -60,6 +62,9 @@ object Library {
         } catch (e: SecurityException) {
             // permission not granted
         }
+        // proper ordering for Vietnamese (and any accented) titles
+        val collator = Collator.getInstance(Locale("vi"))
+        out.sortWith(Comparator<Track> { a, b -> collator.compare(a.title, b.title) })
         return out
     }
 

@@ -208,17 +208,17 @@ fun BreakoutView(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit, font
             drawCircle(st.fg, BreakoutGame.BALL * sc, Offset(ox + g.ballX * sc, oy + g.ballY * sc))
         }
         Text(
-            "Score ${g.score}   Lives ${g.lives}",
+            "${vm.tr("Score")} ${g.score}   ${vm.tr("Lives")} ${g.lives}",
             color = st.fg,
             fontSize = fs * 0.75f,
             fontFamily = font,
             modifier = Modifier.align(Alignment.TopStart).padding(start = rowH * 0.2f),
         )
         val msg = when (g.state) {
-            GameState.READY -> "Click to start"
-            GameState.PAUSED -> "Paused"
-            GameState.WON -> "You win! Click"
-            GameState.LOST -> "Game over. Click"
+            GameState.READY -> vm.tr("Click to start")
+            GameState.PAUSED -> vm.tr("Paused")
+            GameState.WON -> vm.tr("You win! Click")
+            GameState.LOST -> vm.tr("Game over. Click")
             GameState.PLAYING -> ""
         }
         if (msg.isNotEmpty()) {

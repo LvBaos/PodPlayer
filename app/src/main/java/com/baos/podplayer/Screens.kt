@@ -5,6 +5,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
@@ -23,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -70,7 +72,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** Cover Flow tilt direction. If covers fan the wrong way on your device, flip the sign. */
 private const val CF_TILT_SIGN = -1f
@@ -93,7 +97,7 @@ private fun fontFor(st: ScreenStyle): FontFamily = if (st.color) FontFamily.Sans
 @Composable
 fun LcdScreen(vm: PodViewModel, st0: ScreenStyle, modifier: Modifier = Modifier) {
     if (vm.scanning) {
-        ScanningView(modifier)
+        ScanningView(vm, modifier)
         return
     }
     val page = vm.stack.last()
@@ -104,7 +108,7 @@ fun LcdScreen(vm: PodViewModel, st0: ScreenStyle, modifier: Modifier = Modifier)
         val rows = ((maxHeight - rowH) / rowH).toInt().coerceAtLeast(1)
         LaunchedEffect(rows) { vm.visibleRows = rows }
         Column(Modifier.fillMaxSize()) {
-            Header(vm, stTop, page.title, rowH, fs, fontFor(stTop))
+            Header(vm, stTop, vm.tr(page.title), rowH, fs, fontFor(stTop))
             AnimatedContent(
                 targetState = page,
                 modifier = Modifier.fillMaxSize(),
@@ -131,12 +135,15 @@ fun LcdScreen(vm: PodViewModel, st0: ScreenStyle, modifier: Modifier = Modifier)
 
 @Composable
 private fun PageBody(vm: PodViewModel, p: Page, st: ScreenStyle, rows: Int, rowH: Dp, fs: TextUnit, font: FontFamily) {
+    val noMusic = p.needsMusic && vm.tracks.isEmpty()
     when (p.kind) {
         Kind.NOW -> NowPlayingView(vm, st, rowH, fs, font)
-        Kind.COVER -> CoverFlowView(vm, p, st, rowH, fs)
+        Kind.COVER -> if (noMusic) SadView(vm, st, rowH, fs, font) else CoverFlowView(vm, p, st, rowH, fs)
         Kind.ABOUT -> AboutView(vm, st, rowH, fs, font)
         Kind.GAME -> BreakoutView(vm, st, rowH, fs, font)
-        Kind.MENU -> {
+        Kind.MENU -> if (noMusic) {
+            SadView(vm, st, rowH, fs, font)
+        } else {
             val pane = st.color && p.pane
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(if (pane) 0.56f else 1f).fillMaxHeight()) {
@@ -305,6 +312,51 @@ private fun ArtPane(vm: PodViewModel, modifier: Modifier) {
     }
 }
 
+// ---------------------------------------------------------------- sad face (nothing to play)
+
+@Composable
+private fun SadView(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit, font: FontFamily) {
+    Column(
+        Modifier.fillMaxSize().padding(rowH * 0.3f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Canvas(Modifier.size(rowH * 2.4f)) {
+            val s = size.minDimension
+            val sw = s * 0.06f
+            drawRoundRect(
+                st.fg,
+                Offset(s * 0.12f, s * 0.04f),
+                Size(s * 0.76f, s * 0.92f),
+                CornerRadius(s * 0.14f),
+                style = Stroke(sw),
+            )
+            for (cx in listOf(0.34f, 0.66f)) {
+                drawLine(st.fg, Offset(s * (cx - 0.06f), s * 0.28f), Offset(s * (cx + 0.06f), s * 0.40f), strokeWidth = sw)
+                drawLine(st.fg, Offset(s * (cx + 0.06f), s * 0.28f), Offset(s * (cx - 0.06f), s * 0.40f), strokeWidth = sw)
+            }
+            drawArc(
+                color = st.fg,
+                startAngle = 200f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = Offset(s * 0.30f, s * 0.60f),
+                size = Size(s * 0.40f, s * 0.26f),
+                style = Stroke(sw),
+            )
+        }
+        Spacer(Modifier.height(rowH * 0.2f))
+        Text(vm.tr("No music found"), color = st.fg, fontSize = fs, fontFamily = font, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(
+            vm.tr("Check Scan Folders and permission"),
+            color = st.fg.copy(alpha = 0.7f),
+            fontSize = fs * 0.75f,
+            fontFamily = font,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 // ---------------------------------------------------------------- about (+ storage)
 
 private fun storage(): Pair<Long, Long> = try {
@@ -334,7 +386,7 @@ private fun AboutView(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit,
     Column(Modifier.fillMaxSize().padding(horizontal = rowH * 0.35f, vertical = rowH * 0.1f)) {
         for ((k, v) in lines) {
             Row(Modifier.fillMaxWidth().height(rowH * 0.9f), verticalAlignment = Alignment.CenterVertically) {
-                Text(k, color = st.fg.copy(alpha = 0.65f), fontSize = fs * 0.9f, fontFamily = font)
+                Text(vm.tr(k), color = st.fg.copy(alpha = 0.65f), fontSize = fs * 0.9f, fontFamily = font)
                 Spacer(Modifier.weight(1f))
                 Text(v, color = st.fg, fontSize = fs * 0.9f, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -352,7 +404,7 @@ private fun AboutView(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit,
 // ---------------------------------------------------------------- scanning
 
 @Composable
-private fun ScanningView(modifier: Modifier) {
+private fun ScanningView(vm: PodViewModel, modifier: Modifier) {
     BoxWithConstraints(
         modifier.background(Brush.verticalGradient(listOf(Color(0xFFA3AEBA), Color(0xFF6F7C8A)))),
         contentAlignment = Alignment.Center,
@@ -369,7 +421,7 @@ private fun ScanningView(modifier: Modifier) {
                 drawCircle(Color.White, s * 0.06f, Offset(s * 0.78f, s * 0.6f))
             }
             Spacer(Modifier.height(u * 0.04f))
-            Text("Finding songs...", color = Color.White, fontSize = fs)
+            Text(vm.tr("Finding songs..."), color = Color.White, fontSize = fs)
             Spacer(Modifier.height(u * 0.05f))
             CircularProgressIndicator(modifier = Modifier.size(u * 0.1f), color = Color.White, strokeWidth = 2.dp)
         }
@@ -383,7 +435,7 @@ private fun CoverFlowView(vm: PodViewModel, page: Page, st: ScreenStyle, rowH: D
     val albums = vm.albums
     if (albums.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No music found", color = st.fg, fontSize = fs)
+            Text(vm.tr("No music found"), color = st.fg, fontSize = fs)
         }
         return
     }
@@ -486,28 +538,107 @@ private fun NowPlayingView(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: Text
     val np = vm.now
     if (np == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No music playing", color = st.fg, fontSize = fs, fontFamily = font)
+            Text(vm.tr("No music playing"), color = st.fg, fontSize = fs, fontFamily = font)
         }
         return
     }
+    val counter = if (vm.lang == "vi") "${np.index} / ${np.count}" else "${np.index} of ${np.count}"
     Column(Modifier.fillMaxSize().padding(horizontal = rowH * 0.35f, vertical = rowH * 0.15f)) {
-        Text("${np.index} of ${np.count}", color = st.fg.copy(alpha = 0.7f), fontSize = fs * 0.8f, fontFamily = font)
-        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (st.color) {
-                Cover(
-                    np.mediaId,
-                    Modifier.fillMaxHeight(0.9f).aspectRatio(1f).clip(RoundedCornerShape(2.dp)),
-                )
-                Spacer(Modifier.width(rowH * 0.3f))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(np.title, color = st.fg, fontSize = fs, fontFamily = font, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(np.artist, color = st.fg, fontSize = fs * 0.9f, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(np.album, color = st.fg.copy(alpha = 0.75f), fontSize = fs * 0.9f, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(counter, color = st.fg.copy(alpha = 0.7f), fontSize = fs * 0.8f, fontFamily = font)
+        if (vm.npMode == NpMode.LYRICS) {
+            LyricsView(vm, st, rowH, fs, font, Modifier.weight(1f).fillMaxWidth())
+        } else {
+            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (st.color) {
+                    Cover(
+                        np.mediaId,
+                        Modifier.fillMaxHeight(0.9f).aspectRatio(1f).clip(RoundedCornerShape(2.dp)),
+                    )
+                    Spacer(Modifier.width(rowH * 0.3f))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(np.title, color = st.fg, fontSize = fs, fontFamily = font, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(np.artist, color = st.fg, fontSize = fs * 0.9f, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(np.album, color = st.fg.copy(alpha = 0.75f), fontSize = fs * 0.9f, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-        if (vm.volumeVisible) VolumeBar(vm, st, rowH, fs, font) else ProgressBar(vm, st, rowH, fs, font)
+        when {
+            vm.npMode == NpMode.STARS -> StarsBar(vm, st, rowH, fs, font)
+            vm.volumeVisible -> VolumeBar(vm, st, rowH, fs, font)
+            else -> ProgressBar(vm, st, rowH, fs, font)
+        }
     }
+}
+
+@Composable
+private fun LyricsView(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit, font: FontFamily, modifier: Modifier) {
+    val ly = vm.lyrics
+    if (ly == null || ly.lines.isEmpty()) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(vm.tr("No lyrics"), color = st.fg.copy(alpha = 0.7f), fontSize = fs, fontFamily = font)
+        }
+        return
+    }
+    val times = ly.times
+    val active = if (times != null) ly.activeIndex(vm.positionMs) else -1
+    val manual = SystemClock.uptimeMillis() < vm.lyricManualUntil
+    val first = (if (manual || times == null) vm.lyricScroll else active - 1).coerceIn(0, ly.lines.lastIndex)
+    BoxWithConstraints(modifier) {
+        val lineH = rowH * 0.95f
+        val count = (maxHeight / lineH).toInt().coerceAtLeast(1)
+        Column(Modifier.fillMaxSize()) {
+            for (i in first until minOf(ly.lines.size, first + count)) {
+                val on = i == active
+                Box(Modifier.fillMaxWidth().height(lineH), contentAlignment = Alignment.CenterStart) {
+                    Text(
+                        ly.lines[i],
+                        color = if (on) st.fg else st.fg.copy(alpha = 0.55f),
+                        fontSize = fs * 0.95f,
+                        fontFamily = font,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun starPath(cx: Float, cy: Float, r: Float): Path {
+    val p = Path()
+    for (k in 0 until 10) {
+        val ang = Math.toRadians((-90 + k * 36).toDouble())
+        val rr = if (k % 2 == 0) r else r * 0.42f
+        val x = cx + (rr * cos(ang)).toFloat()
+        val y = cy + (rr * sin(ang)).toFloat()
+        if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    p.close()
+    return p
+}
+
+@Composable
+private fun StarsBar(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit, font: FontFamily) {
+    val r = vm.rating
+    val on = if (st.color) Color(0xFFFFB300) else st.fg
+    Canvas(Modifier.fillMaxWidth().height(rowH * 0.8f)) {
+        val h = size.height
+        val gap = h * 0.25f
+        val totalW = 5f * h + 4f * gap
+        val x0 = (size.width - totalW) / 2f
+        for (i in 0 until 5) {
+            val cx = x0 + i * (h + gap) + h / 2f
+            val path = starPath(cx, h / 2f, h * 0.48f)
+            if (i < r) {
+                drawPath(path, on)
+            } else {
+                drawPath(path, st.fg.copy(alpha = 0.7f), style = Stroke(h * 0.06f))
+            }
+        }
+    }
+    Text(vm.tr("Rating"), color = st.fg, fontSize = fs * 0.8f, fontFamily = font)
 }
 
 @Composable
@@ -522,7 +653,7 @@ private fun ProgressBar(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUni
         val y = (size.height - barH) / 2f
         drawRect(st.fg.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, barH))
         drawRect(fill, Offset(0f, y), Size(size.width * frac, barH))
-        if (vm.scrubbing) drawCircle(st.fg, size.height * 0.42f, Offset(size.width * frac, size.height / 2f))
+        if (vm.npMode == NpMode.SCRUB) drawCircle(st.fg, size.height * 0.42f, Offset(size.width * frac, size.height / 2f))
     }
     Row(Modifier.fillMaxWidth()) {
         Text(fmt(pos), color = st.fg, fontSize = fs * 0.8f, fontFamily = font)
@@ -541,7 +672,7 @@ private fun VolumeBar(vm: PodViewModel, st: ScreenStyle, rowH: Dp, fs: TextUnit,
         drawRect(st.fg.copy(alpha = 0.22f), Offset(0f, y), Size(size.width, barH))
         drawRect(fill, Offset(0f, y), Size(size.width * vol, barH))
     }
-    Text("Volume", color = st.fg, fontSize = fs * 0.8f, fontFamily = font)
+    Text(vm.tr("Volume"), color = st.fg, fontSize = fs * 0.8f, fontFamily = font)
 }
 
 private fun fmt(ms: Long): String {

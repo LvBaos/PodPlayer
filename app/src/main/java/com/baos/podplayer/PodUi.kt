@@ -104,7 +104,7 @@ private fun IpodBody(vm: PodViewModel, m: IpodModel, c: ModelColor, w: Dp, h: Dp
             listOf(lerp(c.body, Color.White, 0.2f), c.body, lerp(c.body, Color.Black, 0.1f)),
         )
     }
-    Column(
+    Box(
         Modifier
             .size(w, h)
             .shadow(20.dp, shape)
@@ -115,61 +115,98 @@ private fun IpodBody(vm: PodViewModel, m: IpodModel, c: ModelColor, w: Dp, h: Dp
                     listOf(Color.White.copy(alpha = 0.07f), Color.Transparent, Color.Black.copy(alpha = 0.14f)),
                 ),
             )
-            .border(1.dp, Color.White.copy(alpha = if (m.metal) 0.22f else 0.3f), shape)
-            .padding(top = w * 0.07f, bottom = w * 0.05f),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .border(1.dp, Color.White.copy(alpha = if (m.metal) 0.22f else 0.3f), shape),
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(top = w * 0.07f, bottom = w * 0.05f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(m.screenW)
+                    .weight(m.screenWeight)
+                    .clip(RoundedCornerShape(w * 0.03f))
+                    .background(Color(0xFF0B0B0C))
+                    .padding(w * 0.014f),
+            ) {
+                LcdScreen(vm, m.screen, Modifier.fillMaxSize().clip(RoundedCornerShape(w * 0.012f)))
+            }
+            Spacer(Modifier.height(w * 0.03f))
+
+            BoxWithConstraints(
+                Modifier.fillMaxWidth().weight(1f - m.screenWeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                val gap = w * 0.03f
+                val rowH = if (m.layout == Layout.ROW) w * 0.11f else 0.dp
+                val used = if (m.layout == Layout.ROW) rowH + gap else 0.dp
+                val dia = minOf(w * m.wheelFrac, maxHeight - used)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    when (m.layout) {
+                        Layout.ROW -> {
+                            Row(
+                                Modifier.width(w * 0.74f).height(rowH),
+                                horizontalArrangement = Arrangement.spacedBy(w * 0.025f),
+                            ) {
+                                PodButton(vm, c, Glyph.PREV, Modifier.weight(1f).fillMaxHeight()) { vm.prev() }
+                                PodButton(vm, c, Glyph.PLAY, Modifier.weight(1f).fillMaxHeight()) { vm.playZone() }
+                                PodButton(vm, c, Glyph.NEXT, Modifier.weight(1f).fillMaxHeight()) { vm.next() }
+                                PodButton(vm, c, Glyph.MENU, Modifier.weight(1f).fillMaxHeight()) { vm.menuBtn() }
+                            }
+                            Spacer(Modifier.height(gap))
+                            ClickWheel(vm, c, dia, zones = false)
+                        }
+                        Layout.RING -> {
+                            Box(Modifier.size(dia)) {
+                                val bd = dia * 0.21f
+                                ClickWheel(vm, c, dia * 0.68f, zones = false, modifier = Modifier.align(Alignment.Center))
+                                PodButton(vm, c, Glyph.MENU, Modifier.size(bd).align(Alignment.TopCenter)) { vm.menuBtn() }
+                                PodButton(vm, c, Glyph.PREV, Modifier.size(bd).align(Alignment.CenterStart)) { vm.prev() }
+                                PodButton(vm, c, Glyph.NEXT, Modifier.size(bd).align(Alignment.CenterEnd)) { vm.next() }
+                                PodButton(vm, c, Glyph.PLAY, Modifier.size(bd).align(Alignment.BottomCenter)) { vm.playZone() }
+                            }
+                        }
+                        Layout.WHEEL -> ClickWheel(vm, c, dia, zones = true)
+                    }
+                }
+            }
+        }
+        HoldSwitch(vm, w, Modifier.align(Alignment.TopEnd).padding(top = w * 0.002f, end = w * 0.08f))
+    }
+}
+
+/** Slide switch on the top edge (like the real HOLD switch): locks the wheel and buttons, shows orange when locked. */
+@Composable
+private fun HoldSwitch(vm: PodViewModel, w: Dp, modifier: Modifier) {
+    val view = LocalView.current
+    val tw = w * 0.15f
+    val th = w * 0.036f
+    Box(
+        modifier
+            .size(tw, th * 1.8f)
+            .clickable {
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                vm.toggleLock()
+            },
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .fillMaxWidth(m.screenW)
-                .weight(m.screenWeight)
-                .clip(RoundedCornerShape(w * 0.03f))
-                .background(Color(0xFF0B0B0C))
-                .padding(w * 0.014f),
+                .size(tw, th)
+                .clip(RoundedCornerShape(50))
+                .background(if (vm.locked) Color(0xFFE8801A) else Color.Black.copy(alpha = 0.45f)),
         ) {
-            LcdScreen(vm, m.screen, Modifier.fillMaxSize().clip(RoundedCornerShape(w * 0.012f)))
-        }
-        Spacer(Modifier.height(w * 0.03f))
-
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().weight(1f - m.screenWeight),
-            contentAlignment = Alignment.Center,
-        ) {
-            val gap = w * 0.03f
-            val rowH = if (m.layout == Layout.ROW) w * 0.11f else 0.dp
-            val used = if (m.layout == Layout.ROW) rowH + gap else 0.dp
-            val dia = minOf(w * m.wheelFrac, maxHeight - used)
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                when (m.layout) {
-                    Layout.ROW -> {
-                        Row(
-                            Modifier.width(w * 0.74f).height(rowH),
-                            horizontalArrangement = Arrangement.spacedBy(w * 0.025f),
-                        ) {
-                            PodButton(vm, c, Glyph.PREV, Modifier.weight(1f).fillMaxHeight()) { vm.prev() }
-                            PodButton(vm, c, Glyph.PLAY, Modifier.weight(1f).fillMaxHeight()) { vm.playZone() }
-                            PodButton(vm, c, Glyph.NEXT, Modifier.weight(1f).fillMaxHeight()) { vm.next() }
-                            PodButton(vm, c, Glyph.MENU, Modifier.weight(1f).fillMaxHeight()) { vm.menuBtn() }
-                        }
-                        Spacer(Modifier.height(gap))
-                        ClickWheel(vm, c, dia, zones = false)
-                    }
-                    Layout.RING -> {
-                        Box(Modifier.size(dia)) {
-                            val bd = dia * 0.21f
-                            ClickWheel(vm, c, dia * 0.68f, zones = false, modifier = Modifier.align(Alignment.Center))
-                            PodButton(vm, c, Glyph.MENU, Modifier.size(bd).align(Alignment.TopCenter)) { vm.menuBtn() }
-                            PodButton(vm, c, Glyph.PREV, Modifier.size(bd).align(Alignment.CenterStart)) { vm.prev() }
-                            PodButton(vm, c, Glyph.NEXT, Modifier.size(bd).align(Alignment.CenterEnd)) { vm.next() }
-                            PodButton(vm, c, Glyph.PLAY, Modifier.size(bd).align(Alignment.BottomCenter)) { vm.playZone() }
-                        }
-                    }
-                    Layout.WHEEL -> ClickWheel(vm, c, dia, zones = true)
-                }
-            }
+            Box(
+                Modifier
+                    .align(if (vm.locked) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = th * 0.1f)
+                    .size(th * 0.8f)
+                    .clip(CircleShape)
+                    .background(Color(0xFFD9D9DC)),
+            )
         }
     }
 }
@@ -190,6 +227,10 @@ private fun ClickWheel(vm: PodViewModel, c: ModelColor, dia: Dp, zones: Boolean,
             .pointerInput(zones) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    if (vm.locked) {
+                        waitForUpOrCancellation()
+                        return@awaitEachGesture
+                    }
                     val ctr = Offset(size.width / 2f, size.height / 2f)
                     val r = size.width / 2f
                     val start = down.position
@@ -315,12 +356,16 @@ private fun PodButton(vm: PodViewModel, c: ModelColor, g: Glyph, modifier: Modif
             .tapOrHold(
                 canHold = { g == Glyph.MENU && vm.canHoldMenu() },
                 onHold = {
-                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    vm.menuHold()
+                    if (!vm.locked) {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        vm.menuHold()
+                    }
                 },
                 onTap = {
-                    fx(view, vm)
-                    onClick()
+                    if (!vm.locked) {
+                        fx(view, vm)
+                        onClick()
+                    }
                 },
             ),
         contentAlignment = Alignment.Center,
